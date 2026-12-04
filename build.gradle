@@ -46,6 +46,16 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-data-redis:3.4.2'
 }
 
+// Docker 빌드 의존성 레이어용: 빌드에 필요한 jar를 미리 내려받는다.
+// (gradle dependencies 는 의존성 트리만 출력하고 jar 는 내려받지 않음)
+tasks.register('resolveDependencies') {
+    doLast {
+        ['compileClasspath', 'annotationProcessor', 'runtimeClasspath'].each {
+            configurations.getByName(it).resolve()
+        }
+    }
+}
+
 // Docker 이미지에 bootJar 하나만 들어가도록 plain jar 생성 비활성화
 jar {
     enabled = false

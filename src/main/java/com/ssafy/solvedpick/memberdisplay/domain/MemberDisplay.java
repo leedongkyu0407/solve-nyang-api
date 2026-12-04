@@ -72,10 +72,11 @@ public class MemberDisplay {
     }
 
     public void updateInfo(UserData userData) {
-        this.tier = userData.getTier();
-        this.memberClass = userData.getMemberClass();
-        this.solvedCount = userData.getSolvedCount();
-        this.streak = userData.getMaxStreak();
+        // API 응답에 값이 없으면 기존 값을 유지 (null 덮어쓰기 방지)
+        if (userData.getTier() != null) this.tier = userData.getTier();
+        if (userData.getMemberClass() != null) this.memberClass = userData.getMemberClass();
+        if (userData.getSolvedCount() != null) this.solvedCount = userData.getSolvedCount();
+        if (userData.getMaxStreak() != null) this.streak = userData.getMaxStreak();
     }
 
     public void updateTitle(String title){

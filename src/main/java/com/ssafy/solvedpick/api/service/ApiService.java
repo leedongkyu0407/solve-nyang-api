@@ -1,12 +1,10 @@
 package com.ssafy.solvedpick.api.service;
 
-import com.ssafy.solvedpick.api.dto.SolvedProblemsApiResponse;
 import com.ssafy.solvedpick.api.dto.UserData;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
@@ -19,26 +17,14 @@ public class ApiService {
     @Value("${API.BASEURL}")
     private String baseUrl;
 
+    /**
+     * solved.ac 사용자 공개 프로필 조회.
+     * 티어/클래스/푼 문제 수/스트릭, 레벨별 푼 문제 수, 프로필 이름을 한 번의 호출로 가져온다.
+     * 존재하지 않는 핸들이면 HttpClientErrorException.NotFound 를 던진다.
+     */
     public UserData getUserInfo(String username) {
-        String url = baseUrl + "/user/show?handle=" + username;
-        log.debug("Calling API: {}", url);
-
-        ResponseEntity<String> rawResponse = restTemplate.getForEntity(url, String.class);
-        log.debug("Raw API Response: {}", rawResponse.getBody());
-        
-        UserData response = restTemplate.getForObject(url, UserData.class);
-        log.debug("Parsed Response: {}", response);
-        return response;
-    }
-
-    public SolvedProblemsApiResponse getSolvedProblems(String username) {
-    	String url = baseUrl + "/user/problem_stats?handle=" + username;
-    	log.debug("Calling API: {}", url);
-    	
-    	ResponseEntity<String> rawResponse = restTemplate.getForEntity(url, String.class);
-        log.debug("Raw API Response: {}", rawResponse.getBody());
-        
-        SolvedProblemsApiResponse response = restTemplate.getForObject(url, SolvedProblemsApiResponse.class);
+        log.debug("Calling solved.ac API: /users/{}", username);
+        UserData response = restTemplate.getForObject(baseUrl + "/users/{handle}", UserData.class, username);
         log.debug("Parsed Response: {}", response);
         return response;
     }

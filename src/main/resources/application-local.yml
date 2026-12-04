@@ -40,6 +40,9 @@ spring:
       host: ${REDIS.HOST}
       port: ${REDIS.PORT}
       timeout: ${REDIS.TIMEOUT}
+      connect-timeout: ${REDIS.CONNECT_TIMEOUT:3s}
+      ssl:
+        enabled: ${REDIS.SSL_ENABLED:false}
       lettuce:
         pool:
           max-active: ${REDIS.MAX_ACTIVE}

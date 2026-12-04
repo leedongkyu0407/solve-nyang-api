@@ -5,10 +5,12 @@ WORKDIR /workspace
 # 의존성 레이어 캐시: 빌드 스크립트가 바뀌지 않으면 재사용
 COPY gradlew settings.gradle build.gradle ./
 COPY gradle gradle
-RUN chmod +x gradlew && ./gradlew dependencies --no-daemon > /dev/null
+RUN chmod +x gradlew && ./gradlew resolveDependencies --no-daemon
 
+# 의존성은 위 레이어에 모두 받아두었으므로 오프라인으로 빌드
+# (소스만 바뀐 경우 Maven Central 에 요청하지 않음 → 429 Too Many Requests 방지)
 COPY src src
-RUN ./gradlew bootJar -x test --no-daemon
+RUN ./gradlew bootJar -x test --offline --no-daemon
 
 # ---------- runtime stage ----------
 FROM eclipse-temurin:17-jre

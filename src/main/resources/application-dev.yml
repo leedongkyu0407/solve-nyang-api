@@ -37,6 +37,10 @@ spring:
       host: ${REDIS.HOST}
       port: ${REDIS.PORT}
       timeout: ${REDIS.TIMEOUT}
+      connect-timeout: ${REDIS.CONNECT_TIMEOUT:3s}
+      # ElastiCache Serverless는 전송 중 암호화(TLS) 필수
+      ssl:
+        enabled: true
       lettuce:
         pool:
           max-active: ${REDIS.MAX_ACTIVE}

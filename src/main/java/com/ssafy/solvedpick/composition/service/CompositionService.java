@@ -12,7 +12,7 @@ import com.ssafy.solvedpick.ownedbackgrounds.repository.OwnedBackgroundRepositor
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
@@ -28,7 +28,7 @@ public class CompositionService {
     private final OwnedAvatarRepository ownedAvatarRepository;
     private final OwnedBackgroundRepository ownedBackgroundRepository;
     private final CompositeRenderer compositeRenderer;
-    private final RedisTemplate<String, String> redisTemplate;
+    private final StringRedisTemplate redisTemplate;
     private final MemberDisplayRepository memberDisplayRepository;
 
     @Value("${REDIS.CACHE_DURATION}")

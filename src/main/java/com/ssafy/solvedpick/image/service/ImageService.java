@@ -9,7 +9,7 @@ import com.ssafy.solvedpick.s3.service.S3Service;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit;
 public class ImageService {
     private final S3Service s3Service;
     private final ImageRepository imageRepository;
-    private final RedisTemplate<String, String> redisTemplate;
+    private final StringRedisTemplate redisTemplate;
     private static final boolean IS_TEST_MODE = false;
     private static final int TEST_EXPIRATION_MINUTES = 5;
 

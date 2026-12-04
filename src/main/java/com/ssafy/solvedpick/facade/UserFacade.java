@@ -15,6 +15,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Objects;
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -40,7 +42,7 @@ public class UserFacade {
         UserData userData = apiService.getUserInfo(member.getUsername());
 
         log.info("syncUserInfo getUserData:{}", userData);
-        SolvedProblemsApiResponse newProblems = apiService.getSolvedProblems(member.getUsername());
+        SolvedProblemsApiResponse newProblems = userData.toSolvedProblems();
         Problem problem = problemService.findByMember(member);
 
         problemService.updateSolvedProblems(problem, newProblems);
@@ -55,10 +57,10 @@ public class UserFacade {
         return UserProfileResponse.builder()
                 .username(member.getUsername())
                 .point(member.getPoint())
-                .memberClass(memberDisplay.getMemberClass())
-                .tier(Tier.getTierName(memberDisplay.getTier()))
-                .solvedCount(memberDisplay.getSolvedCount())
-                .streak(memberDisplay.getStreak())
+                .memberClass(Objects.requireNonNullElse(memberDisplay.getMemberClass(), 0))
+                .tier(Tier.getTierName(Objects.requireNonNullElse(memberDisplay.getTier(), 0)))
+                .solvedCount(Objects.requireNonNullElse(memberDisplay.getSolvedCount(), 0))
+                .streak(Objects.requireNonNullElse(memberDisplay.getStreak(), 0))
                 .build();
     }
 }

@@ -4,7 +4,8 @@ import com.ssafy.solvedpick.auth.domain.VerificationKey;
 import com.ssafy.solvedpick.auth.dto.ChangePasswordDTO;
 import com.ssafy.solvedpick.auth.dto.UserDataDTO;
 import com.ssafy.solvedpick.auth.dto.TokenResponse;
-import com.ssafy.solvedpick.auth.dto.UsernameResponse;
+import com.ssafy.solvedpick.api.dto.UserData;
+import com.ssafy.solvedpick.api.service.ApiService;
 import com.ssafy.solvedpick.auth.repository.VerificationKeyRepository;
 import com.ssafy.solvedpick.avatars.domain.Avatar;
 import com.ssafy.solvedpick.avatars.repository.AvatarRepository;
@@ -23,14 +24,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestTemplate;
 
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
@@ -43,15 +41,12 @@ public class AuthService {
     private final MemberRepository memberRepository;
     private final BCryptPasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
-    private final RestTemplate restTemplate;
+    private final ApiService apiService;
     private final VerificationKeyRepository verificationKeyRepository;
     private final AvatarRepository avatarRepository;
     private final OwnedAvatarRepository ownedAvatarRepository;
     private final UserFacade userFacade;
     private final OwnedBackgroundFacade ownedBackgroundFacade;
-
-    @Value("${URL.USER_INFO}")
-    private String url;
 
     public TokenResponse signIn(UserDataDTO userDataDTO, HttpServletResponse response) {
         Member member = memberRepository.findByUsername(userDataDTO.getUsername())
@@ -128,7 +123,7 @@ public class AuthService {
     public boolean checkUser(String username) {
         try {
             log.debug("check user");
-                restTemplate.getForEntity(url + username, UsernameResponse.class);
+            apiService.getUserInfo(username);
             return true;
         } catch (Exception e) {
             log.error("{}", e.getMessage());
@@ -144,11 +139,10 @@ public class AuthService {
                     .orElseThrow(() -> new VerificationNotFoundException("Verification key not found for username: " + username));
             log.debug("code: {}", verificationKey.getVerificationCode());
 
-            ResponseEntity<UsernameResponse> response =
-                    restTemplate.getForEntity(url + username, UsernameResponse.class);
+            UserData userData = apiService.getUserInfo(username);
 
-            return response.getBody() != null
-                    && verificationKey.getVerificationCode().equals(response.getBody().getName());
+            return userData != null
+                    && verificationKey.getVerificationCode().equals(userData.getName());
         } catch (HttpClientErrorException.NotFound e) {
             log.error("user not found");
             return false;

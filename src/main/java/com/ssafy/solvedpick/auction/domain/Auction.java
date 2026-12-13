@@ -42,12 +42,5 @@ public class Auction {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-
-    public void cancel() {
-        this.cancelled = true;
-    }
-
-    public void sold() {
-        this.sold = true;
-    }
+    // 판매/취소 상태 변경은 동시성 제어를 위해 AuctionRepository 의 조건부 UPDATE 로만 한다.
 }

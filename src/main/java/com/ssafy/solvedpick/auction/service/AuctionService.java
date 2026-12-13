@@ -54,32 +54,32 @@ public class AuctionService {
                         HttpStatus.BAD_REQUEST,
                         "존재하지 않는 아바타입니다."
                 ));
-        validateAuctionAvailable(auction);
-        auction.cancel();
+
+        // 상태 확인과 변경을 조건부 UPDATE 한 번으로 처리 (구매와 동시에 와도 하나만 성공)
+        if (auctionRepository.markCancelledIfOnSale(auction.getId()) == 0) {
+            throw new HttpClientErrorException(HttpStatus.BAD_REQUEST, "이미 판매되었거나 취소된 아바타입니다.");
+        }
 
         return auction;
     }
 
-    public Auction buyAvatar(Long id) {
+    public Auction buyAvatar(Long id, Member buyer) {
         Auction auction = auctionRepository.findById(id)
                 .orElseThrow(() -> new HttpClientErrorException(
                         HttpStatus.BAD_REQUEST,
                         "존재하지 않는 아바타입니다."
                 ));
-        validateAuctionAvailable(auction);
-        auction.sold();
+
+        if (auction.getOwnedAvatar().getMember().getId().equals(buyer.getId())) {
+            throw new HttpClientErrorException(HttpStatus.BAD_REQUEST, "자신이 올린 상품은 구매할 수 없습니다.");
+        }
+
+        // 상태 확인과 변경을 조건부 UPDATE 한 번으로 처리 (동시 구매 시 하나만 성공)
+        if (auctionRepository.markSoldIfOnSale(auction.getId()) == 0) {
+            throw new HttpClientErrorException(HttpStatus.BAD_REQUEST, "이미 판매되었거나 취소된 아바타입니다.");
+        }
 
         return auction;
-    }
-
-    private void validateAuctionAvailable(Auction auction) {
-        if (auction.getSold()) {
-            throw new HttpClientErrorException(HttpStatus.BAD_REQUEST, "이미 판매된 아바타입니다.");
-        }
-
-        if (auction.getCancelled()) {
-            throw new HttpClientErrorException(HttpStatus.BAD_REQUEST, "이미 취소된 아바타입니다.");
-        }
     }
 
     @Transactional(readOnly = true)

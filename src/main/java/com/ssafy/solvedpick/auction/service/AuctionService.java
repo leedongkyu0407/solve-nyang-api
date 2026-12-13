@@ -47,9 +47,9 @@ public class AuctionService {
     }
 
     public Auction cancelAuction(Long auctionId, Member member) {
-        Auction auction = auctionRepository.findByIdAndOwnedAvatar_Member(
-                        auctionId, member
-                )
+        // 경매 행을 잠근 뒤 상태를 확인하므로, 구매와 동시에 와도 한쪽은 커밋 후 최신 상태를 본다
+        Auction auction = auctionRepository.findByIdForUpdate(auctionId)
+                .filter(a -> a.getOwnedAvatar().getMember().getId().equals(member.getId()))
                 .orElseThrow(() -> new HttpClientErrorException(
                         HttpStatus.BAD_REQUEST,
                         "존재하지 않는 아바타입니다."
@@ -61,7 +61,7 @@ public class AuctionService {
     }
 
     public Auction buyAvatar(Long id) {
-        Auction auction = auctionRepository.findById(id)
+        Auction auction = auctionRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new HttpClientErrorException(
                         HttpStatus.BAD_REQUEST,
                         "존재하지 않는 아바타입니다."

@@ -151,6 +151,8 @@ public class AuctionFacade {
             throw new HttpClientErrorException(HttpStatus.BAD_REQUEST, "자신이 올린 상품은 구매할 수 없습니다.");
         }
 
+        // 구매자·판매자 행을 잠근 뒤 기존 엔티티 방식(읽고-계산하고-쓰기)으로 정산한다
+        memberService.lockForSettlement(buyer, seller);
         memberService.sellAvatar(seller, auction.getPrice());
         memberService.buyAvatar(buyer, auction.getPrice());
         ownedAvatarService.saveAvatar(buyer, auction.getOwnedAvatar().getAvatar());

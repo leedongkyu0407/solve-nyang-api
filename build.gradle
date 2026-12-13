@@ -34,6 +34,10 @@ dependencies {
 
     // JUnit
     testImplementation 'org.junit.jupiter:junit-jupiter'
+    // 통합 테스트용 MySQL 컨테이너 (버전은 Spring Boot BOM 관리)
+    testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+    testImplementation 'org.testcontainers:junit-jupiter'
+    testImplementation 'org.testcontainers:mysql'
     // Spring Security 기본 의존성
     implementation 'org.springframework.boot:spring-boot-starter-security'
     // JWT 관련 의존성

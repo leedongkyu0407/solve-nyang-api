@@ -144,15 +144,12 @@ public class AuctionFacade {
 
     public void buyAvatar(AuctionBuyRequestDTO requestDTO) {
         Member buyer = authService.getCurrentMember();
-        Auction auction = auctionService.buyAvatar(requestDTO.getId());
+        Auction auction = auctionService.buyAvatar(requestDTO.getId(), buyer);
         Member seller = auction.getOwnedAvatar().getMember();
 
-        if (seller.getId().equals(buyer.getId())) {
-            throw new HttpClientErrorException(HttpStatus.BAD_REQUEST, "자신이 올린 상품은 구매할 수 없습니다.");
-        }
-
-        memberService.sellAvatar(seller, auction.getPrice());
-        memberService.buyAvatar(buyer, auction.getPrice());
+        // 포인트 정산(회원 행 UPDATE)을 아바타 지급(INSERT)보다 먼저 한다.
+        // INSERT 가 먼저면 FK 확인용 공유락을 쥔 채 UPDATE 를 기다리다 데드락이 난다.
+        memberService.settleAuction(buyer, seller, auction.getPrice());
         ownedAvatarService.saveAvatar(buyer, auction.getOwnedAvatar().getAvatar());
     }
 }

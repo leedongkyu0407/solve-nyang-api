@@ -47,16 +47,26 @@ public class MemberService {
                 .build();
     }
 
-    public void sellAvatar(Member seller, Long point) {
-        long result = (long) Math.ceil(point * FEE);
-        seller.addPoint(result);
+    /**
+     * 경매 대금 정산: 구매자 포인트 차감, 판매자에게 수수료를 뗀 금액 적립.
+     * 두 회원 행을 항상 id 오름차순으로 잠가, 서로의 상품을 동시에 사는 경우의 데드락을 막는다.
+     */
+    @Transactional
+    public void settleAuction(Member buyer, Member seller, long price) {
+        long income = (long) Math.ceil(price * FEE);
+
+        if (buyer.getId() < seller.getId()) {
+            withdraw(buyer, price);
+            memberRepository.increasePoint(seller.getId(), income);
+        } else {
+            memberRepository.increasePoint(seller.getId(), income);
+            withdraw(buyer, price);
+        }
     }
 
-    public void buyAvatar(Member buyer, Long point) {
-        if (buyer.getPoint() < point) {
+    private void withdraw(Member buyer, long price) {
+        if (memberRepository.decreasePointIfEnough(buyer.getId(), price) == 0) {
             throw new HttpClientErrorException(HttpStatus.PAYMENT_REQUIRED, "남은 포인트가 부족합니다.");
         }
-
-        buyer.usePoint(point);
     }
 }

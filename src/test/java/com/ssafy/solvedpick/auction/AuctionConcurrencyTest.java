@@ -21,12 +21,16 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.client.HttpClientErrorException;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -132,6 +136,8 @@ class AuctionConcurrencyTest {
         assertThat(result.success()).as("구매 성공 건수").isEqualTo(1);
         assertThat(purchased).as("지급된 아바타 수").isEqualTo(1);
         assertThat(buyerPoint).as("구매자 포인트").isZero();
+        assertThat(auctionRepository.findAll().stream().filter(Auction::getSold).count())
+                .as("판매 완료 상품 수 (잔액 부족으로 실패한 구매는 판매 처리도 롤백)").isEqualTo(1);
     }
 
     @Test
@@ -139,6 +145,7 @@ class AuctionConcurrencyTest {
     void cancelAndBuy_concurrently_onlyOneSucceeds() throws InterruptedException {
         int rounds = 30;
         int bothSucceeded = 0;
+        long totalMs = 0;
 
         for (int round = 0; round < rounds; round++) {
             Member seller = createMember(INITIAL_POINT);
@@ -149,11 +156,13 @@ class AuctionConcurrencyTest {
                     task(seller, () -> auctionFacade.cancelSale(cancelRequest(auction.getId()))),
                     task(buyer, () -> auctionFacade.buyAvatar(buyRequest(auction.getId())))
             ));
+            totalMs += result.elapsedMs();
             if (result.success() == 2) {
                 bothSucceeded++;
             }
         }
-        System.out.printf("%n[취소 vs 구매] %d회 중 취소와 구매가 모두 성공한 횟수=%d%n", rounds, bothSucceeded);
+        System.out.printf("%n[취소 vs 구매] %d회 중 취소와 구매가 모두 성공한 횟수=%d, 총 소요=%dms%n",
+                rounds, bothSucceeded, totalMs);
 
         assertThat(bothSucceeded).as("취소와 구매가 모두 성공한 라운드 수").isZero();
     }
@@ -217,7 +226,7 @@ class AuctionConcurrencyTest {
         };
     }
 
-    /** 모든 작업을 준비시킨 뒤 동시에 출발시키고, 성공/실패 건수를 센다. */
+    /** 모든 작업을 준비시킨 뒤 동시에 출발시키고, 성공/실패 건수와 소요 시간을 센다. */
     private static Result runConcurrently(List<Runnable> tasks) throws InterruptedException {
         int n = tasks.size();
         ExecutorService pool = Executors.newFixedThreadPool(n);
@@ -225,7 +234,7 @@ class AuctionConcurrencyTest {
         CountDownLatch start = new CountDownLatch(1);
         CountDownLatch done = new CountDownLatch(n);
         AtomicInteger success = new AtomicInteger();
-        AtomicInteger failure = new AtomicInteger();
+        Map<String, Integer> failures = new ConcurrentHashMap<>();
 
         for (Runnable t : tasks) {
             pool.submit(() -> {
@@ -235,24 +244,38 @@ class AuctionConcurrencyTest {
                     t.run();
                     success.incrementAndGet();
                 } catch (Exception e) {
-                    failure.incrementAndGet();
+                    failures.merge(failureReason(e), 1, Integer::sum);
                 } finally {
                     done.countDown();
                 }
             });
         }
         ready.await();
+        long begin = System.nanoTime();
         start.countDown();
         assertThat(done.await(60, TimeUnit.SECONDS)).as("모든 요청 완료").isTrue();
+        long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - begin);
         pool.shutdown();
 
-        return new Result(success.get(), failure.get());
+        return new Result(success.get(), new TreeMap<>(failures), elapsedMs);
+    }
+
+    /** 실패 원인 분류: 비즈니스 거절은 메시지, 그 외(데드락·락 충돌 등)는 예외 타입. */
+    private static String failureReason(Exception e) {
+        if (e instanceof HttpClientErrorException http) {
+            return http.getStatusText();
+        }
+        return e.getClass().getSimpleName();
     }
 
     private static void report(String name, Result result, String detail) {
-        System.out.printf("%n[%s] 성공=%d, 실패=%d, %s%n", name, result.success(), result.failure(), detail);
+        System.out.printf("%n[%s] 성공=%d, 실패=%d %s, 소요=%dms, %s%n",
+                name, result.success(), result.failure(), result.failures(), result.elapsedMs(), detail);
     }
 
-    private record Result(int success, int failure) {
+    private record Result(int success, Map<String, Integer> failures, long elapsedMs) {
+        int failure() {
+            return failures.values().stream().mapToInt(Integer::intValue).sum();
+        }
     }
 }

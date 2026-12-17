@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import com.ssafy.solvedpick.members.domain.Member;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.HttpClientErrorException;
 
@@ -61,7 +62,7 @@ public class MemberService {
      * 로드된 엔티티는 잠금 쿼리가 최신 행을 읽어도 기존 인스턴스를 그대로 반환해(상태 갱신 X)
      * 오래된 잔액으로 검사하게 된다. refresh 는 SELECT ... FOR UPDATE 결과로 상태를 덮어쓴다.
      */
-    @Transactional
+    @Transactional(propagation = Propagation.MANDATORY)
     public void lockForSettlement(Member buyer, Member seller) {
         Stream.of(buyer, seller)
                 .sorted(Comparator.comparing(Member::getId))

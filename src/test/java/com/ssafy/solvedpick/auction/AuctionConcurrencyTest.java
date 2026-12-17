@@ -3,7 +3,7 @@ package com.ssafy.solvedpick.auction;
 import com.ssafy.solvedpick.auction.domain.Auction;
 import com.ssafy.solvedpick.auction.dto.AuctionBuyRequestDTO;
 import com.ssafy.solvedpick.auction.dto.AuctionCancelRequestDTO;
-import com.ssafy.solvedpick.auction.facade.AuctionFacade;
+import com.ssafy.solvedpick.auction.facade.AuctionLockFacade;
 import com.ssafy.solvedpick.auction.repository.AuctionRepository;
 import com.ssafy.solvedpick.avatars.domain.Avatar;
 import com.ssafy.solvedpick.avatars.repository.AvatarRepository;
@@ -22,6 +22,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.HttpClientErrorException;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -55,11 +56,15 @@ class AuctionConcurrencyTest {
     @ServiceConnection
     static MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.0");
 
+    @Container
+    @ServiceConnection(name = "redis")
+    static GenericContainer<?> redis = new GenericContainer<>("redis:7-alpine").withExposedPorts(6379);
+
     private static final long INITIAL_POINT = 5_000L;
     private static final long PRICE = 1_000L;
     private static final long SELLER_INCOME = (long) Math.ceil(PRICE * 0.95); // 수수료 5%
 
-    @Autowired AuctionFacade auctionFacade;
+    @Autowired AuctionLockFacade auctionLockFacade;
     @Autowired AuctionRepository auctionRepository;
     @Autowired OwnedAvatarRepository ownedAvatarRepository;
     @Autowired MemberRepository memberRepository;
@@ -83,7 +88,7 @@ class AuctionConcurrencyTest {
         List<Member> buyers = IntStream.range(0, 100).mapToObj(i -> createMember(INITIAL_POINT)).toList();
 
         Result result = runConcurrently(buyers.stream()
-                .map(buyer -> task(buyer, () -> auctionFacade.buyAvatar(buyRequest(auction.getId()))))
+                .map(buyer -> task(buyer, () -> auctionLockFacade.buyAvatar(buyRequest(auction.getId()))))
                 .toList());
 
         long purchased = ownedAvatarRepository.count() - 1; // 판매자 보유분 제외
@@ -106,7 +111,7 @@ class AuctionConcurrencyTest {
         List<Runnable> tasks = new ArrayList<>();
         for (int i = 0; i < auctions.size(); i++) {
             Long auctionId = auctions.get(i).getId();
-            tasks.add(task(buyers.get(i), () -> auctionFacade.buyAvatar(buyRequest(auctionId))));
+            tasks.add(task(buyers.get(i), () -> auctionLockFacade.buyAvatar(buyRequest(auctionId))));
         }
         Result result = runConcurrently(tasks);
 
@@ -127,7 +132,7 @@ class AuctionConcurrencyTest {
                 .toList();
 
         Result result = runConcurrently(auctions.stream()
-                .map(a -> task(buyer, () -> auctionFacade.buyAvatar(buyRequest(a.getId()))))
+                .map(a -> task(buyer, () -> auctionLockFacade.buyAvatar(buyRequest(a.getId()))))
                 .toList());
 
         long buyerPoint = pointOf(buyer);
@@ -154,8 +159,8 @@ class AuctionConcurrencyTest {
             Auction auction = createAuction(seller, PRICE);
 
             Result result = runConcurrently(List.of(
-                    task(seller, () -> auctionFacade.cancelSale(cancelRequest(auction.getId()))),
-                    task(buyer, () -> auctionFacade.buyAvatar(buyRequest(auction.getId())))
+                    task(seller, () -> auctionLockFacade.cancelSale(cancelRequest(auction.getId()))),
+                    task(buyer, () -> auctionLockFacade.buyAvatar(buyRequest(auction.getId())))
             ));
             totalMs += result.elapsedMs();
             if (result.success() == 2) {

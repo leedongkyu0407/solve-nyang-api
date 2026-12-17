@@ -1,9 +1,13 @@
 package com.ssafy.solvedpick.auction;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.ssafy.solvedpick.auction.domain.Auction;
 import com.ssafy.solvedpick.auction.dto.AuctionBuyRequestDTO;
 import com.ssafy.solvedpick.auction.dto.AuctionCancelRequestDTO;
-import com.ssafy.solvedpick.auction.facade.AuctionFacade;
+import com.ssafy.solvedpick.auction.facade.AuctionRetryFacade;
 import com.ssafy.solvedpick.auction.repository.AuctionRepository;
 import com.ssafy.solvedpick.avatars.domain.Avatar;
 import com.ssafy.solvedpick.avatars.repository.AvatarRepository;
@@ -12,8 +16,10 @@ import com.ssafy.solvedpick.members.repository.MemberRepository;
 import com.ssafy.solvedpick.ownedavatar.domain.OwnedAvatar;
 import com.ssafy.solvedpick.ownedavatar.repository.OwnedAvatarRepository;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -59,7 +65,7 @@ class AuctionConcurrencyTest {
     private static final long PRICE = 1_000L;
     private static final long SELLER_INCOME = (long) Math.ceil(PRICE * 0.95); // 수수료 5%
 
-    @Autowired AuctionFacade auctionFacade;
+    @Autowired AuctionRetryFacade auctionRetryFacade;
     @Autowired AuctionRepository auctionRepository;
     @Autowired OwnedAvatarRepository ownedAvatarRepository;
     @Autowired MemberRepository memberRepository;
@@ -67,8 +73,19 @@ class AuctionConcurrencyTest {
 
     private final AtomicInteger seq = new AtomicInteger();
 
+    /** 재시도 횟수를 세기 위해 AuctionRetryFacade 의 충돌 로그를 모은다. */
+    private final ListAppender<ILoggingEvent> conflictLogs = new ListAppender<>();
+
+    @BeforeEach
+    void collectConflictLogs() {
+        conflictLogs.start();
+        retryLogger().setLevel(Level.INFO);
+        retryLogger().addAppender(conflictLogs);
+    }
+
     @AfterEach
     void cleanUp() {
+        retryLogger().detachAppender(conflictLogs);
         auctionRepository.deleteAllInBatch();
         ownedAvatarRepository.deleteAllInBatch();
         memberRepository.deleteAllInBatch();
@@ -83,7 +100,7 @@ class AuctionConcurrencyTest {
         List<Member> buyers = IntStream.range(0, 100).mapToObj(i -> createMember(INITIAL_POINT)).toList();
 
         Result result = runConcurrently(buyers.stream()
-                .map(buyer -> task(buyer, () -> auctionFacade.buyAvatar(buyRequest(auction.getId()))))
+                .map(buyer -> task(buyer, () -> auctionRetryFacade.buyAvatar(buyRequest(auction.getId()))))
                 .toList());
 
         long purchased = ownedAvatarRepository.count() - 1; // 판매자 보유분 제외
@@ -106,7 +123,7 @@ class AuctionConcurrencyTest {
         List<Runnable> tasks = new ArrayList<>();
         for (int i = 0; i < auctions.size(); i++) {
             Long auctionId = auctions.get(i).getId();
-            tasks.add(task(buyers.get(i), () -> auctionFacade.buyAvatar(buyRequest(auctionId))));
+            tasks.add(task(buyers.get(i), () -> auctionRetryFacade.buyAvatar(buyRequest(auctionId))));
         }
         Result result = runConcurrently(tasks);
 
@@ -127,7 +144,7 @@ class AuctionConcurrencyTest {
                 .toList();
 
         Result result = runConcurrently(auctions.stream()
-                .map(a -> task(buyer, () -> auctionFacade.buyAvatar(buyRequest(a.getId()))))
+                .map(a -> task(buyer, () -> auctionRetryFacade.buyAvatar(buyRequest(a.getId()))))
                 .toList());
 
         long buyerPoint = pointOf(buyer);
@@ -154,16 +171,16 @@ class AuctionConcurrencyTest {
             Auction auction = createAuction(seller, PRICE);
 
             Result result = runConcurrently(List.of(
-                    task(seller, () -> auctionFacade.cancelSale(cancelRequest(auction.getId()))),
-                    task(buyer, () -> auctionFacade.buyAvatar(buyRequest(auction.getId())))
+                    task(seller, () -> auctionRetryFacade.cancelSale(cancelRequest(auction.getId()))),
+                    task(buyer, () -> auctionRetryFacade.buyAvatar(buyRequest(auction.getId())))
             ));
             totalMs += result.elapsedMs();
             if (result.success() == 2) {
                 bothSucceeded++;
             }
         }
-        System.out.printf("%n[취소 vs 구매] %d회 중 취소와 구매가 모두 성공한 횟수=%d, 총 소요=%dms%n",
-                rounds, bothSucceeded, totalMs);
+        System.out.printf("%n[취소 vs 구매] %d회 중 취소와 구매가 모두 성공한 횟수=%d, 총 소요=%dms, %s%n",
+                rounds, bothSucceeded, totalMs, conflictSummary(rounds * 2));
 
         assertThat(bothSucceeded).as("취소와 구매가 모두 성공한 라운드 수").isZero();
     }
@@ -269,9 +286,23 @@ class AuctionConcurrencyTest {
         return e.getClass().getSimpleName();
     }
 
-    private static void report(String name, Result result, String detail) {
+    private void report(String name, Result result, String detail) {
         System.out.printf("%n[%s] 성공=%d, 실패=%d %s, 소요=%dms, %s%n",
-                name, result.success(), result.failure(), result.failures(), result.elapsedMs(), detail);
+                name, result.success(), result.failure(), result.failures(), result.elapsedMs(),
+                detail + ", " + conflictSummary(result.success() + result.failure()));
+    }
+
+    private static Logger retryLogger() {
+        return (Logger) LoggerFactory.getLogger(AuctionRetryFacade.class);
+    }
+
+    /** 충돌 로그 1건 = 실패한 시도 1회. 요청 수에 더하면 총 시도 횟수가 된다. */
+    private String conflictSummary(int requests) {
+        List<ILoggingEvent> events = List.copyOf(conflictLogs.list);
+        int maxFailedAttempt = events.stream().mapToInt(e -> (int) e.getArgumentArray()[0]).max().orElse(0);
+        Map<Object, Integer> causes = new TreeMap<>();
+        events.forEach(e -> causes.merge(e.getArgumentArray()[1], 1, Integer::sum));
+        return "요청=" + requests + ", 충돌=" + events.size() + " " + causes + ", 한 요청의 최다 충돌=" + maxFailedAttempt;
     }
 
     private record Result(int success, Map<String, Integer> failures, long elapsedMs) {

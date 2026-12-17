@@ -2,6 +2,7 @@ package com.ssafy.solvedpick.auction.presentation;
 
 import com.ssafy.solvedpick.auction.dto.*;
 import com.ssafy.solvedpick.auction.facade.AuctionFacade;
+import com.ssafy.solvedpick.auction.facade.AuctionRetryFacade;
 import com.ssafy.solvedpick.common.dto.ResponseMessageDTO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 public class AuctionController {
 
     private final AuctionFacade auctionFacade;
+    private final AuctionRetryFacade auctionRetryFacade;
 
     // TODO: Use Converter
     @GetMapping()
@@ -49,7 +51,7 @@ public class AuctionController {
 
     @PatchMapping("/sale")
     public ResponseEntity<?> cancelSale(@RequestBody AuctionCancelRequestDTO requestDTO) {
-        auctionFacade.cancelSale(requestDTO);
+        auctionRetryFacade.cancelSale(requestDTO);
 
         return ResponseEntity.noContent().build();
     }
@@ -66,7 +68,7 @@ public class AuctionController {
 
     @PatchMapping("/buy")
     public ResponseEntity<?> buyAvatar(@RequestBody AuctionBuyRequestDTO requestDTO) {
-        auctionFacade.buyAvatar(requestDTO);
+        auctionRetryFacade.buyAvatar(requestDTO);
 
         return ResponseEntity.noContent().build();
     }

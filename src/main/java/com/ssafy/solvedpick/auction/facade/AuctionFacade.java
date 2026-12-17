@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.HttpClientErrorException;
 
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -143,17 +144,19 @@ public class AuctionFacade {
     }
 
     public void buyAvatar(AuctionBuyRequestDTO requestDTO) {
-        Member buyer = authService.getCurrentMember();
+        // 회원은 잠글 때 처음 엔티티로 읽어야 최신 잔액을 받으므로, 그 전에는 id 만 다룬다
+        Long buyerId = authService.getCurrentMemberId();
         Auction auction = auctionService.buyAvatar(requestDTO.getId());
-        Member seller = auction.getOwnedAvatar().getMember();
+        Long sellerId = auction.getOwnedAvatar().getMember().getId();
 
-        if (seller.getId().equals(buyer.getId())) {
+        if (sellerId.equals(buyerId)) {
             throw new HttpClientErrorException(HttpStatus.BAD_REQUEST, "자신이 올린 상품은 구매할 수 없습니다.");
         }
 
         // 구매자·판매자 행을 잠근 뒤 기존 엔티티 방식(읽고-계산하고-쓰기)으로 정산한다
-        memberService.lockForSettlement(buyer, seller);
-        memberService.sellAvatar(seller, auction.getPrice());
+        Map<Long, Member> members = memberService.lockForSettlement(buyerId, sellerId);
+        Member buyer = members.get(buyerId);
+        memberService.sellAvatar(members.get(sellerId), auction.getPrice());
         memberService.buyAvatar(buyer, auction.getPrice());
         ownedAvatarService.saveAvatar(buyer, auction.getOwnedAvatar().getAvatar());
     }

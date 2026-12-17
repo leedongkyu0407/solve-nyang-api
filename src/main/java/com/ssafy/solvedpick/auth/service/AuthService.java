@@ -159,6 +159,13 @@ public class AuthService {
         return memberRepository.findByUsername(username)
                 .orElseThrow(() -> new RuntimeException("존재하지 않는 유저입니다."));
     }
+
+    /** 현재 로그인한 회원의 id 만 조회한다. (엔티티를 올리지 않음) */
+    public Long getCurrentMemberId() {
+        String username = SecurityContextHolder.getContext().getAuthentication().getName();
+        return memberRepository.findIdByUsername(username)
+                .orElseThrow(() -> new RuntimeException("존재하지 않는 유저입니다."));
+    }
     
     @Transactional
     public void changePassword(ChangePasswordDTO changePasswordDTO) {

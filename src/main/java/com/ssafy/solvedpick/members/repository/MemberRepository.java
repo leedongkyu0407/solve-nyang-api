@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.ssafy.solvedpick.members.domain.Member;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface MemberRepository extends JpaRepository<Member, Long>{
 	boolean existsByUsername(String username);
@@ -14,4 +15,6 @@ public interface MemberRepository extends JpaRepository<Member, Long>{
 	Member findById(long l);
 	@Query("SELECT m.id FROM Member m")
 	List<Long> findAllIds();
+	@Query("SELECT m.id FROM Member m WHERE m.username = :username")
+	Optional<Long> findIdByUsername(@Param("username") String username);
 }

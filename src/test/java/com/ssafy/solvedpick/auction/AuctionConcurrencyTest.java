@@ -114,6 +114,7 @@ class AuctionConcurrencyTest {
         long expected = INITIAL_POINT + SELLER_INCOME * result.success();
         report("판매 대금 유실", result, "판매자 포인트=" + sellerPoint + " (기대값 " + expected + ")");
 
+        assertThat(result.success()).as("구매 성공 건수 (서로 다른 상품이므로 모두 팔려야 한다)").isEqualTo(auctions.size());
         assertThat(sellerPoint).as("판매자 포인트").isEqualTo(expected);
     }
 
